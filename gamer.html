@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NexusLaunch Web Player</title>
+    <style>
+        /* Remove margins and scrollbars from the main container */
+        body, html {
+            margin: 0;
+            padding: 0;
+            height: 100%;
+            width: 100%;
+            overflow: hidden;
+            background-color: #000;
+        }
+
+        /* Make the iframe fill the entire screen */
+        iframe {
+            border: none;
+            width: 100vw;
+            height: 100vh;
+            display: block;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- The Sandbox attribute adds a layer of security, 
+         but allow-scripts and allow-same-origin are needed for the site to function. -->
+    <iframe 
+        src="https://the-gaming.base44.app/" 
+        sandbox="allow-forms banner allow-modals allow-popups allow-presentation allow-scripts allow-same-origin"
+        allow="autoplay; fullscreen; keyboard"
+        title="NexusLaunch Dedicated View">
+    </iframe>
+
+</body>
+</html>

@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>GeoGuessr Ultimate Pin Dropper</title>
+    
+    <script src="https://maps.googleapis.com/maps/api/js"></script>
+
+    <style>
+        body { font-family: sans-serif; padding: 40px; background: #0b0e14; color: white; text-align: center; }
+        .container { max-width: 500px; margin: auto; background: #1a1f26; padding: 30px; border-radius: 15px; border: 2px solid #30363d; }
+        h2 { color: #58a6ff; margin-bottom: 5px; }
+        
+        /* Input and Button Layout */
+        .input-group { display: flex; gap: 10px; margin: 20px 0; }
+        input { flex-grow: 1; padding: 15px; border-radius: 8px; border: 1px solid #333; background: #0d1117; color: white; box-sizing: border-box; font-size: 16px; margin: 0; min-width: 0; }
+        
+        /* Button Styles */
+        .action-btn { background: #238636; color: white; border: none; padding: 18px; border-radius: 8px; cursor: pointer; font-weight: bold; width: 100%; font-size: 18px; }
+        .action-btn:hover { background: #2ea043; }
+        
+        .paste-btn { background: #30363d; color: white; border: none; padding: 15px; border-radius: 8px; cursor: pointer; font-weight: bold; width: auto; font-size: 16px; white-space: nowrap; }
+        .paste-btn:hover { background: #4b535d; }
+
+        .clear-btn { background: #da3633; color: white; border: none; padding: 15px; border-radius: 8px; cursor: pointer; font-weight: bold; width: auto; font-size: 16px; white-space: nowrap; }
+        .clear-btn:hover { background: #f85149; }
+        
+        #status { margin-top: 20px; font-weight: bold; color: #ffbb33; font-size: 14px; min-height: 20px; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h2>📍 The Real Pin Dropper</h2>
+    
+    <div class="input-group">
+        <input type="text" id="urlInput" placeholder="Paste link here...">
+        <button class="paste-btn" onclick="pasteFromClipboard()">📋 Paste</button>
+        <button class="clear-btn" onclick="clearInput()">❌ Clear</button>
+    </div>
+    
+    <button class="action-btn" onclick="getPin()">🚀 DROP PIN ON WORLD MAP</button>
+    <div id="status"></div>
+</div>
+
+<script>
+    // Paste function
+    async function pasteFromClipboard() {
+        const status = document.getElementById('status');
+        try {
+            const text = await navigator.clipboard.readText();
+            document.getElementById('urlInput').value = text;
+            status.innerHTML = "✅ Link pasted from clipboard!";
+        } catch (err) {
+            status.innerHTML = "❌ Couldn't read clipboard. Make sure your browser has permission.";
+        }
+    }
+
+    // Clear function
+    function clearInput() {
+        document.getElementById('urlInput').value = '';
+        document.getElementById('status').innerHTML = '';
+    }
+
+    // Pin Dropper function
+    function getPin() {
+        const url = document.getElementById('urlInput').value;
+        const status = document.getElementById('status');
+        
+        if (!url.trim()) {
+            status.innerHTML = "⚠️ Please paste a link first!";
+            return;
+        }
+
+        // 1. Rip out the Pano ID
+        const match = url.match(/image_key=([^&]+)/) || url.match(/!1s([^!&]+)/);
+        if (!match) {
+            status.innerHTML = "❌ Couldn't find an ID. Make sure it's the full link.";
+            return;
+        }
+
+        let panoId = decodeURIComponent(match[1]);
+        if (panoId.includes('!1s')) panoId = panoId.split('!1s')[1];
+        if (panoId.includes('!2s')) panoId = panoId.split('!2s')[1];
+
+        status.innerHTML = "⏳ Extracting coordinates in the background...";
+
+        // 2. Use the keyless Dev-Mode script to get the Lat and Lng
+        const sv = new google.maps.StreetViewService();
+        sv.getPanorama({ pano: panoId }, (data, reqStatus) => {
+            if (reqStatus === "OK") {
+                const lat = data.location.latLng.lat();
+                const lng = data.location.latLng.lng();
+                
+                status.innerHTML = `✅ Found Coordinates! Dropping pin...`;
+
+                // 3. Open Google Maps using the correct, official formatting
+                const mapUrl = `https://www.google.com/maps/place/${lat},${lng}/@${lat},${lng},3z`;
+                window.open(mapUrl, '_blank');
+                
+            } else {
+                status.innerHTML = "❌ Could not extract coordinates from that ID.";
+            }
+        });
+    }
+</script>
+
+</body>
+</html>

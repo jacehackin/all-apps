@@ -1,0 +1,1665 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Nexus Premium Browser</title>
+    <style>
+        :root {
+            --bg-main: #f0f2f5;
+            --toolbar-bg: rgba(255,255,255,0.92);
+            --accent: #1a73e8;
+            --accent-hover: #1557b0;
+            --text-main: #202124;
+            --text-sub: #5f6368;
+            --tab-inactive: #dee1e6;
+            --border: rgba(0,0,0,0.1);
+            --shadow: 0 4px 20px rgba(0,0,0,0.08);
+            --radius: 12px;
+        }
+
+        * { box-sizing: border-box; }
+
+        body {
+            margin: 0; padding: 0;
+            font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            display: flex; flex-direction: column;
+            height: 100vh; background-color: var(--bg-main);
+            overflow: hidden; color: var(--text-main);
+        }
+
+        /* UI WRAPPER */
+        #ui-wrapper {
+            position: relative; width: 100%; z-index: 999;
+            background-color: var(--bg-main);
+            transition: transform 0.3s cubic-bezier(0.4,0,0.2,1);
+        }
+        #ui-wrapper.auto-hidden {
+            position: absolute; top: 0; left: 0;
+            transform: translateY(-100%);
+            box-shadow: 0 10px 30px rgba(0,0,0,0.15);
+        }
+        #ui-wrapper.auto-hidden.peek { transform: translateY(0); }
+
+        /* TABS BAR */
+        .browser-tabs-bar {
+            display: flex; background-color: #dee1e6;
+            padding: 10px 10px 0 10px; gap: 5px;
+            align-items: flex-end; overflow-x: auto;
+            scrollbar-width: none;
+        }
+        .browser-tabs-bar::-webkit-scrollbar { display: none; }
+
+        .browser-tab {
+            display: flex; align-items: center; justify-content: space-between;
+            background-color: rgba(255,255,255,0.5);
+            padding: 10px 16px; border-radius: 10px 10px 0 0;
+            min-width: 140px; max-width: 220px; cursor: pointer;
+            font-size: 13px; transition: all 0.2s ease;
+            border: 1px solid transparent; border-bottom: none;
+            user-select: none; flex-shrink: 0;
+        }
+        .browser-tab:hover { background-color: rgba(255,255,255,0.8); }
+        .browser-tab.active {
+            background-color: #ffffff; font-weight: 600;
+            box-shadow: 0 -2px 10px rgba(0,0,0,0.05);
+        }
+        .browser-tab.drag-over { border-color: var(--accent); background: rgba(26,115,232,0.1); }
+        .browser-tab.dragging { opacity: 0.4; }
+
+        .tab-title { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .close-tab-btn {
+            background: none; border: none; cursor: pointer;
+            font-size: 16px; color: var(--text-sub); margin-left: 10px;
+            border-radius: 50%; width: 22px; height: 22px;
+            display: flex; align-items: center; justify-content: center; transition: 0.2s;
+            flex-shrink: 0;
+        }
+        .close-tab-btn:hover { background-color: rgba(0,0,0,0.1); color: #d93025; }
+        .new-tab-btn {
+            background: none; border: none; font-size: 22px; cursor: pointer;
+            color: var(--text-sub); padding: 0 12px; margin-bottom: 5px;
+            transition: 0.2s; flex-shrink: 0;
+        }
+        .new-tab-btn:hover { transform: scale(1.2); color: var(--accent); }
+
+        /* TOOLBAR */
+        .toolbar {
+            display: flex; padding: 12px 20px;
+            background: var(--toolbar-bg); backdrop-filter: blur(10px);
+            border-bottom: 1px solid var(--border);
+            align-items: center; gap: 12px;
+        }
+        .toolbar.hidden { display: none; }
+        .nav-group { display: flex; gap: 4px; }
+        .tool-btn {
+            padding: 8px 12px; background: transparent; color: var(--text-sub);
+            border: none; border-radius: 8px; font-size: 18px; cursor: pointer;
+            transition: all 0.2s; display: flex; align-items: center; justify-content: center;
+        }
+        .tool-btn:hover:not(:disabled) { background: rgba(0,0,0,0.05); color: var(--text-main); }
+        .tool-btn:disabled { opacity: 0.3; cursor: not-allowed; }
+        .url-bar-container { flex-grow: 1; position: relative; display: flex; align-items: center; }
+        .url-input {
+            width: 100%; padding: 10px 20px; border: 1px solid var(--border);
+            border-radius: 20px; font-size: 14px; background: #f1f3f4;
+            transition: all 0.2s; outline: none;
+        }
+        .url-input:focus { background: #fff; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(26,115,232,0.2); }
+
+        /* BOOKMARKS BAR */
+        .bookmarks-bar {
+            display: flex; gap: 4px; padding: 6px 20px; background: #fff;
+            border-bottom: 1px solid var(--border); font-size: 12px;
+            overflow-x: auto; align-items: center; min-height: 38px;
+            flex-wrap: nowrap;
+        }
+        .bookmarks-bar::-webkit-scrollbar { height: 4px; }
+        .bookmarks-bar::-webkit-scrollbar-thumb { background: #bbb; border-radius: 2px; }
+        .bookmarks-bar::-webkit-scrollbar-track { background: transparent; }
+
+        .bookmark-pill {
+            display: inline-flex; align-items: center;
+            background: var(--bg-main); padding: 4px 10px;
+            border-radius: 15px; gap: 4px; transition: 0.2s;
+            border: 1px solid transparent; cursor: pointer;
+            flex-shrink: 0; user-select: none; white-space: nowrap;
+        }
+        .bookmark-pill:hover { border-color: var(--accent); background: #e8f0fe; }
+        .bookmark-pill.drag-over { border-color: var(--accent); background: rgba(26,115,232,0.15); }
+        .bookmark-pill.dragging { opacity: 0.4; }
+
+        .bookmark-name {
+            color: var(--text-main); text-decoration: none;
+            max-width: 120px; overflow: hidden; text-overflow: ellipsis;
+        }
+        .bookmark-name-input {
+            border: none; outline: none; background: transparent;
+            font-size: 12px; font-family: inherit; color: var(--text-main);
+            width: 100px; min-width: 40px;
+        }
+        .del-bookmark {
+            cursor: pointer; color: var(--text-sub); font-size: 13px;
+            border: none; background: none; padding: 0; line-height: 1;
+            flex-shrink: 0;
+        }
+        .del-bookmark:hover { color: #d93025; }
+
+        /* MAIN VIEW */
+        .main-container { display: flex; flex-grow: 1; position: relative; background: #fff; overflow: hidden; }
+        .iframe-container { flex-grow: 1; position: relative; width: 100%; height: 100%; }
+        .browser-frame { position: absolute; top: 0; left: 0; width: 100%; height: 100%; border: none; display: none; }
+        .browser-frame.active { display: block; }
+
+        /* NEW TAB PAGE */
+        .newtab-page {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: linear-gradient(135deg, #e8f0fe 0%, #f0f2f5 50%, #fce8e6 100%);
+            display: flex; flex-direction: column; align-items: center;
+            justify-content: center; gap: 20px; z-index: 1;
+        }
+        .newtab-logo { font-size: 48px; font-weight: 800; color: var(--accent); letter-spacing: -2px; }
+        .newtab-logo span { color: #ea4335; }
+        .newtab-search {
+            width: 500px; max-width: 90vw; padding: 14px 24px;
+            border: 2px solid transparent; border-radius: 28px;
+            font-size: 16px; outline: none; background: white;
+            box-shadow: 0 2px 20px rgba(0,0,0,0.1); transition: all 0.2s;
+        }
+        .newtab-search:focus { border-color: var(--accent); box-shadow: 0 4px 24px rgba(26,115,232,0.2); }
+        .newtab-hint { color: var(--text-sub); font-size: 13px; }
+
+        /* MODALS */
+        .popup-modal {
+            display: none; position: fixed; top: 70px; right: 20px;
+            background: #fff; border-radius: var(--radius);
+            box-shadow: 0 10px 40px rgba(0,0,0,0.2); padding: 20px;
+            z-index: 99999; width: 320px; border: 1px solid var(--border);
+            animation: fadeIn 0.2s ease; max-height: 75vh; overflow-y: auto;
+        }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(-10px); } to { opacity: 1; transform: translateY(0); } }
+        .settings-header { font-weight: bold; margin-bottom: 15px; font-size: 16px; color: var(--accent); }
+        .setting-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; font-size: 14px; }
+        #ytConverterModal { width: 380px; }
+        .premium-btn { width: 100%; padding: 10px; background: var(--accent); color: white; border: none; border-radius: 8px; cursor: pointer; font-weight: 600; transition: 0.2s; margin-bottom: 10px; }
+        .premium-btn:hover { background: var(--accent-hover); }
+        .danger-btn { background: #d93025; }
+        .danger-btn:hover { background: #b3261e; }
+        .ext-item { padding: 10px; background: #f8f9fa; border: 1px solid #e8eaed; border-radius: 8px; margin-bottom: 8px; font-size: 13px; display: flex; justify-content: space-between; align-items: center; }
+
+        /* DEV TOOLS PANEL */
+        #inspectorPanel {
+            width: 100%; height: 40%;
+            position: absolute; bottom: 0; left: 0;
+            background: #1e1e1e; color: #d4d4d4;
+            display: none; flex-direction: column;
+            border-top: 3px solid var(--accent);
+            font-family: 'Consolas', 'Courier New', monospace;
+            z-index: 99998;
+            box-shadow: 0 -5px 30px rgba(0,0,0,0.4);
+        }
+
+        .inspector-tabs {
+            display: flex; background: #252526;
+            justify-content: space-between; flex-shrink: 0;
+        }
+        .tabs-left { display: flex; }
+        .insp-tab {
+            padding: 10px 16px; cursor: pointer; border: none;
+            background: none; color: #969696; font-size: 12px;
+            font-family: 'Segoe UI', sans-serif; transition: 0.2s;
+        }
+        .insp-tab:hover { color: #ccc; }
+        .insp-tab.active { color: #fff; border-bottom: 2px solid var(--accent); background: #1e1e1e; }
+        .insp-close { padding: 10px 15px; cursor: pointer; border: none; background: none; color: #d93025; font-size: 18px; font-weight: bold; }
+        .insp-close:hover { color: #ff6666; }
+
+        .insp-view { display: none; flex-direction: column; flex-grow: 1; overflow: hidden; }
+        .insp-view.active { display: flex; }
+
+        /* --- ELEMENTS TAB --- */
+        #viewElements { overflow-y: auto; }
+        .elem-toolbar {
+            display: flex; background: #2d2d2d; padding: 6px 10px;
+            gap: 8px; align-items: center; border-bottom: 1px solid #333; flex-shrink: 0;
+        }
+        .elem-selector-btn {
+            background: #333; border: 1px solid #555; color: #9cdcfe;
+            border-radius: 4px; padding: 4px 10px; font-size: 11px;
+            cursor: pointer; display: flex; align-items: center; gap: 4px;
+        }
+        .elem-selector-btn:hover, .elem-selector-btn.active { background: #1a73e8; border-color: #1a73e8; color: white; }
+        .elem-search {
+            flex: 1; background: #111; color: #fff; border: 1px solid #444;
+            padding: 4px 8px; font-size: 12px; border-radius: 4px; outline: none;
+        }
+        .elem-search:focus { border-color: var(--accent); }
+        #elemTree {
+            flex-grow: 1; overflow-y: auto; padding: 8px;
+            font-size: 12px; line-height: 1.6;
+        }
+        .elem-node { cursor: pointer; padding: 1px 4px; border-radius: 3px; white-space: nowrap; }
+        .elem-node:hover { background: #2a2d2e; }
+        .elem-node.selected { background: #094771; }
+        .elem-toggle { display: inline-block; width: 14px; color: #6a9955; cursor: pointer; }
+        .elem-tag { color: #4ec9b0; }
+        .elem-attr-name { color: #9cdcfe; }
+        .elem-attr-val { color: #ce9178; }
+        .elem-text { color: #d4d4d4; font-style: italic; }
+        .elem-children { margin-left: 16px; }
+        #elemStyles {
+            height: 35%; border-top: 1px solid #333; overflow-y: auto;
+            padding: 8px; font-size: 11px; background: #1a1a1a; flex-shrink: 0;
+        }
+        .style-prop { color: #9cdcfe; }
+        .style-val { color: #ce9178; }
+
+        /* --- CONSOLE TAB --- */
+        #consoleOutput {
+            padding: 8px; overflow-y: auto; flex-grow: 1;
+            font-size: 12px; line-height: 1.6;
+        }
+        .console-controls {
+            display: flex; justify-content: space-between; align-items: center;
+            background: #2d2d2d; padding: 4px 10px;
+            border-bottom: 1px solid #333; flex-shrink: 0;
+        }
+        .console-filters { display: flex; gap: 6px; }
+        .filter-btn {
+            background: none; border: 1px solid transparent; color: #888;
+            border-radius: 3px; padding: 2px 8px; font-size: 11px; cursor: pointer;
+        }
+        .filter-btn.active { border-color: currentColor; }
+        .filter-btn.error.active { color: #f48771; }
+        .filter-btn.warn.active { color: #e5b567; }
+        .filter-btn.log.active { color: #4ec9b0; }
+        .dev-btn {
+            background: #333; border: 1px solid #555; color: #ccc;
+            border-radius: 4px; padding: 4px 8px; font-size: 11px; cursor: pointer;
+        }
+        .dev-btn:hover { background: #444; color: white; }
+        .con-input-row {
+            display: flex; align-items: center; padding: 8px 10px;
+            background: #1e1e1e; border-top: 1px solid #333; flex-shrink: 0;
+        }
+        .con-prompt { color: #569cd6; margin-right: 8px; font-size: 14px; }
+        #consoleInput {
+            flex: 1; background: transparent; color: white;
+            border: none; padding: 0; font-family: monospace;
+            font-size: 12px; outline: none;
+        }
+        .con-entry { padding: 2px 8px; border-left: 3px solid transparent; font-size: 12px; }
+        .con-entry.log { color: #d4d4d4; border-left-color: #333; }
+        .con-entry.error { color: #f48771; background: rgba(244,135,113,0.1); border-left-color: #f48771; }
+        .con-entry.warn { color: #e5b567; background: rgba(229,181,103,0.1); border-left-color: #e5b567; }
+        .con-entry.info { color: #9cdcfe; border-left-color: #9cdcfe; }
+        .con-entry.cmd { color: #569cd6; }
+        .con-entry.result { color: #4ec9b0; }
+        .con-timestamp { color: #555; font-size: 10px; margin-right: 6px; }
+
+        /* --- NETWORK TAB --- */
+        .network-controls {
+            display: flex; background: #2d2d2d; padding: 8px 10px;
+            gap: 8px; align-items: center; border-bottom: 1px solid #333; flex-shrink: 0;
+            flex-wrap: wrap;
+        }
+        .network-input {
+            background: #111; color: #fff; border: 1px solid #444;
+            padding: 4px 8px; font-size: 12px; border-radius: 4px; outline: none;
+        }
+        .network-input:focus { border-color: var(--accent); }
+        .net-stats { color: #888; font-size: 11px; }
+        #networkOutput { flex-grow: 1; overflow-y: auto; font-size: 11px; }
+        .net-row { display: flex; padding: 5px 10px; border-bottom: 1px solid #2a2a2a; align-items: center; cursor: pointer; }
+        .net-row:hover { background: #2a2a2a; }
+        .net-header { font-weight: bold; background: #222; border-bottom: 1px solid #444; cursor: default; color: #888; }
+        .net-header:hover { background: #222; }
+        .col-status { flex: 0 0 50px; font-weight: bold; }
+        .col-method { flex: 0 0 55px; color: #9cdcfe; font-size: 10px; }
+        .col-name { flex: 4; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-right: 10px; }
+        .col-type { flex: 1; color: #e5b567; }
+        .col-size { flex: 1; text-align: right; color: #888; }
+        .col-time { flex: 1; text-align: right; color: #9cdcfe; }
+        .status-2xx { color: #4ec9b0; }
+        .status-3xx { color: #e5b567; }
+        .status-4xx, .status-5xx { color: #f48771; }
+        .net-detail-panel {
+            background: #1a1a1a; border-top: 1px solid #333;
+            padding: 12px; font-size: 11px; max-height: 200px; overflow-y: auto;
+        }
+        .net-detail-section { margin-bottom: 10px; }
+        .net-detail-title { color: #888; font-size: 10px; text-transform: uppercase; margin-bottom: 4px; letter-spacing: 1px; }
+        .net-detail-row { display: flex; gap: 8px; margin-bottom: 2px; }
+        .net-detail-key { color: #9cdcfe; min-width: 180px; }
+        .net-detail-value { color: #ce9178; word-break: break-all; }
+
+        /* RESIZE HANDLE */
+        #devToolsResizer {
+            height: 4px; background: #333; cursor: ns-resize;
+            position: absolute; top: 0; left: 0; right: 0;
+            z-index: 99999;
+        }
+        #devToolsResizer:hover { background: var(--accent); }
+
+        /* CONTEXT MENU */
+        #bookmarkCtxMenu {
+            display: none; position: fixed; background: white;
+            border: 1px solid var(--border); border-radius: 8px;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.15); padding: 4px 0;
+            z-index: 999999; min-width: 160px; font-size: 13px;
+        }
+        .ctx-item {
+            padding: 8px 16px; cursor: pointer; transition: 0.1s;
+            display: flex; align-items: center; gap: 8px;
+        }
+        .ctx-item:hover { background: #f1f3f4; }
+        .ctx-item.danger:hover { background: #fce8e6; color: #d93025; }
+
+        /* TOOLTIP */
+        .tooltip {
+            position: absolute; background: #333; color: white; padding: 4px 8px;
+            border-radius: 4px; font-size: 11px; pointer-events: none;
+            white-space: nowrap; z-index: 9999999; transform: translateX(-50%);
+        }
+    </style>
+</head>
+<body onclick="closeAllPopups(event)">
+
+<div id="ui-wrapper">
+    <div class="browser-tabs-bar" id="browserTabsBar">
+        <button class="new-tab-btn" onclick="createNewTab()">+</button>
+    </div>
+
+    <div class="toolbar" id="mainToolbar">
+        <div class="nav-group">
+            <button class="tool-btn" id="backBtn" onclick="goBack()" disabled title="Back">&#10094;</button>
+            <button class="tool-btn" id="fwdBtn" onclick="goForward()" disabled title="Forward">&#10095;</button>
+            <button class="tool-btn" onclick="refresh()" title="Refresh">&#10227;</button>
+            <button class="tool-btn" onclick="goHome()" title="Home">⌂</button>
+        </div>
+        <div class="url-bar-container">
+            <input type="text" id="urlInput" class="url-input"
+                placeholder="Search or enter URL  (Alt+H = toggle auto-hide)"
+                onkeydown="handleUrlKeyPress(event)">
+        </div>
+        <button class="tool-btn toggle-trigger" onclick="toggleExtensions(event)" title="Extensions">🧩</button>
+        <button class="tool-btn toggle-trigger" onclick="toggleYTConverter(event)" style="color:#ff0000;" title="YouTube Tools">▶</button>
+        <button class="tool-btn toggle-trigger" onclick="toggleInspector(event)" title="Dev Tools">🛠️</button>
+        <button class="tool-btn" onclick="addBookmark()" title="Bookmark this page">★</button>
+        <button class="tool-btn toggle-trigger" onclick="toggleSettings(event)" title="Settings">⚙️</button>
+    </div>
+
+    <div class="bookmarks-bar" id="bookmarksBar"></div>
+</div>
+
+<div class="main-container" id="mainContainer">
+    <div class="iframe-container" id="iframeContainer"></div>
+
+    <!-- DEV TOOLS PANEL -->
+    <div id="inspectorPanel" onclick="event.stopPropagation()">
+        <div id="devToolsResizer"></div>
+        <div class="inspector-tabs">
+            <div class="tabs-left">
+                <button class="insp-tab" id="btnElements" onclick="switchDevTab('elements')">Elements</button>
+                <button class="insp-tab active" id="btnConsole" onclick="switchDevTab('console')">Console</button>
+                <button class="insp-tab" id="btnNetwork" onclick="switchDevTab('network')">Network</button>
+            </div>
+            <div style="display:flex;align-items:center;padding-right:8px;gap:8px;">
+                <span id="devToolsUrl" style="font-size:11px;color:#555;max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"></span>
+                <button class="insp-close" onclick="closeInspector()">×</button>
+            </div>
+        </div>
+
+        <!-- ELEMENTS VIEW -->
+        <div id="viewElements" class="insp-view">
+            <div class="elem-toolbar">
+                <button class="elem-selector-btn" id="selectorBtn" onclick="toggleInspectMode()" title="Pick an element on the page">
+                    &#9654; Inspect Element
+                </button>
+                <input class="elem-search" id="elemSearch" placeholder="Filter elements (tag, class, id)..." oninput="filterElements()">
+                <button class="dev-btn" onclick="refreshElements()">↻ Refresh DOM</button>
+            </div>
+            <div id="elemTree" style="flex:1;overflow-y:auto;padding:8px;font-size:12px;"></div>
+            <div id="elemStyles">
+                <div style="color:#555;padding:4px;">Select an element to see its computed styles</div>
+            </div>
+        </div>
+
+        <!-- CONSOLE VIEW -->
+        <div id="viewConsole" class="insp-view active">
+            <div class="console-controls">
+                <div class="console-filters">
+                    <button class="filter-btn log active" id="filterLog" onclick="toggleFilter('log')">Log</button>
+                    <button class="filter-btn warn active" id="filterWarn" onclick="toggleFilter('warn')">Warn</button>
+                    <button class="filter-btn error active" id="filterError" onclick="toggleFilter('error')">Errors</button>
+                </div>
+                <button class="dev-btn" onclick="clearConsole()">🚫 Clear</button>
+            </div>
+            <div id="consoleOutput"></div>
+            <div class="con-input-row">
+                <span class="con-prompt">›</span>
+                <input type="text" id="consoleInput"
+                    placeholder="JavaScript console — executes in this window"
+                    onkeydown="handleConsoleCommand(event)">
+            </div>
+        </div>
+
+        <!-- NETWORK VIEW -->
+        <div id="viewNetwork" class="insp-view">
+            <div class="network-controls">
+                <input type="text" class="network-input" id="netSearch"
+                    placeholder="Filter by URL, type..." style="flex:1;"
+                    oninput="renderNetwork()">
+                <select class="network-input" id="netTypeFilter" onchange="renderNetwork()">
+                    <option value="">All Types</option>
+                    <option value="fetch">Fetch/XHR</option>
+                    <option value="script">Script</option>
+                    <option value="css">CSS</option>
+                    <option value="img">Image</option>
+                    <option value="navigation">Navigation</option>
+                    <option value="other">Other</option>
+                </select>
+                <select class="network-input" id="netSort" onchange="renderNetwork()">
+                    <option value="time">Sort: Recent</option>
+                    <option value="name">Sort: Name</option>
+                    <option value="type">Sort: Type</option>
+                    <option value="size">Sort: Size</option>
+                    <option value="dur">Sort: Duration</option>
+                </select>
+                <button class="dev-btn" onclick="clearNetwork()">🚫 Clear</button>
+                <button class="dev-btn" onclick="refreshNetworkData()">↻ Refresh</button>
+                <span class="net-stats" id="netStats"></span>
+            </div>
+            <div class="net-row net-header">
+                <div class="col-status">Status</div>
+                <div class="col-method">Method</div>
+                <div class="col-name">Name / URL</div>
+                <div class="col-type">Type</div>
+                <div class="col-size">Size</div>
+                <div class="col-time">Time (ms)</div>
+            </div>
+            <div id="networkOutput"></div>
+            <div id="netDetailPanel" class="net-detail-panel" style="display:none;"></div>
+        </div>
+    </div>
+</div>
+
+<!-- EXTENSIONS MODAL -->
+<div id="extensionsModal" class="popup-modal" onclick="event.stopPropagation()">
+    <div class="settings-header">🧩 Extensions Manager</div>
+    <p style="font-size:12px;color:var(--text-sub);margin-top:0;">Load an unpacked extension folder (.js/.css files) to run in Nexus.</p>
+    <button class="premium-btn" onclick="document.getElementById('extFolderInput').click()">Load Extension Folder</button>
+    <input type="file" id="extFolderInput" webkitdirectory directory multiple style="display:none;" onchange="loadUnpackedExtension(event)">
+    <div id="loadedExtsList" style="margin-top:15px;max-height:200px;overflow-y:auto;display:flex;flex-direction:column;gap:8px;"></div>
+    <button class="premium-btn danger-btn" onclick="clearExtensions()" style="margin-bottom:0;margin-top:10px;">Clear All Extensions</button>
+</div>
+
+<!-- SETTINGS MODAL -->
+<div id="settingsModal" class="popup-modal" onclick="event.stopPropagation()">
+    <div class="settings-header">⚙️ Nexus Settings</div>
+    <div class="setting-row"><label>Intercept Links &amp; Pop-ups</label><input type="checkbox" id="interceptToggle" checked onchange="updateSettings()"></div>
+    <div class="setting-row"><label>Strict Ad/Redirect Blocker</label><input type="checkbox" id="adBlockToggle" checked onchange="updateSettings()"></div>
+    <div class="setting-row"><label>Hide URL Bar</label><input type="checkbox" id="hideToolbarToggle" onchange="toggleToolbar()"></div>
+    <div class="setting-row"><label>Auto-Hide UI (Alt+H)</label><span style="font-size:12px;color:var(--text-sub);">Move mouse to top to reveal</span></div>
+    <hr style="border-color:var(--border);">
+    <div class="settings-header" style="margin-top:10px;">📊 Dev Tools</div>
+    <div class="setting-row"><label>Dev Tools Position</label>
+        <select id="devToolsPos" onchange="updateDevToolsPos()" style="font-size:12px;padding:4px;border:1px solid var(--border);border-radius:6px;">
+            <option value="bottom">Bottom Panel</option>
+            <option value="right">Right Panel</option>
+        </select>
+    </div>
+</div>
+
+<!-- YT CONVERTER MODAL -->
+<div id="ytConverterModal" class="popup-modal" onclick="event.stopPropagation()">
+    <div class="settings-header">▶ YouTube / Embed Tool</div>
+    <textarea id="ytInput" class="url-input" style="width:100%;height:100px;box-sizing:border-box;margin-bottom:15px;border-radius:8px;resize:none;background:#fff;" placeholder="Paste YouTube link or &lt;iframe&gt; embed code..."></textarea>
+    <button class="premium-btn" onclick="convertAndOpenYT()">Launch Video</button>
+    <div id="ytError" style="color:#d93025;font-size:12px;margin-top:10px;display:none;text-align:center;">❌ Invalid Video Source</div>
+</div>
+
+<!-- BOOKMARK CONTEXT MENU -->
+<div id="bookmarkCtxMenu">
+    <div class="ctx-item" onclick="ctxRename()">✏️ Rename</div>
+    <div class="ctx-item" onclick="ctxOpenNewTab()">↗ Open in New Tab</div>
+    <div class="ctx-item danger" onclick="ctxDelete()">🗑️ Delete</div>
+</div>
+
+<script>
+// ============================================================
+// STATE
+// ============================================================
+let appTabs = [];
+let activeTabId = null;
+let tabCounter = 0;
+let appSettings = { interceptLinks: true, adBlock: true };
+
+// Bookmarks stored as objects: { url, name }
+let bookmarks = [];
+try {
+    const raw = JSON.parse(localStorage.getItem('proxyBookmarks') || '[]');
+    // Migrate old string format
+    bookmarks = raw.map(b => typeof b === 'string' ? { url: b, name: getDomain(b) } : b);
+} catch(e) { bookmarks = []; }
+
+let consoleHistory = [];
+let consoleHistoryIdx = -1;
+let consoleFilters = { log: true, warn: true, error: true };
+let networkLog = [];
+let selectedNetEntry = null;
+let dragBookmarkIdx = null;
+let dragTabId = null;
+let ctxBookmarkIdx = null;
+let inspectModeActive = false;
+
+// ============================================================
+// DOM REFS
+// ============================================================
+const settingsModal = document.getElementById('settingsModal');
+const ytConverterModal = document.getElementById('ytConverterModal');
+const inspectorPanel = document.getElementById('inspectorPanel');
+const extensionsModal = document.getElementById('extensionsModal');
+const mainToolbar = document.getElementById('mainToolbar');
+const bookmarkCtxMenu = document.getElementById('bookmarkCtxMenu');
+
+// ============================================================
+// BOOT
+// ============================================================
+applyExtensions();
+renderBookmarks();
+renderExtensionsList();
+createNewTab('about:blank');
+initNetworkObserver();
+interceptConsoleMethods();
+initDevToolsResize();
+
+// ============================================================
+// HELPERS
+// ============================================================
+function getDomain(url) {
+    try { return new URL(url).hostname.replace('www.', ''); }
+    catch(e) { return url.split('//').pop().split('/')[0] || url; }
+}
+function ts() {
+    const d = new Date();
+    return `${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}:${String(d.getSeconds()).padStart(2,'0')}.${String(d.getMilliseconds()).padStart(3,'0')}`;
+}
+function esc(str) {
+    return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+function formatBytes(b) {
+    if (!b || b === 0) return '—';
+    if (b < 1024) return b + ' B';
+    if (b < 1048576) return (b/1024).toFixed(1) + ' KB';
+    return (b/1048576).toFixed(2) + ' MB';
+}
+
+// ============================================================
+// POPUPS
+// ============================================================
+function closeAllPopups(e) {
+    if (e && e.target.closest('.toggle-trigger')) return;
+    settingsModal.style.display = 'none';
+    ytConverterModal.style.display = 'none';
+    extensionsModal.style.display = 'none';
+    bookmarkCtxMenu.style.display = 'none';
+}
+function toggleSettings(e) { e.stopPropagation(); const s = settingsModal.style.display !== 'block'; closeAllPopups(); settingsModal.style.display = s ? 'block' : 'none'; }
+function toggleYTConverter(e) { e.stopPropagation(); const s = ytConverterModal.style.display !== 'block'; closeAllPopups(); ytConverterModal.style.display = s ? 'block' : 'none'; }
+function toggleExtensions(e) { e.stopPropagation(); const s = extensionsModal.style.display !== 'block'; closeAllPopups(); extensionsModal.style.display = s ? 'block' : 'none'; }
+function toggleInspector(e) {
+    if (e) e.stopPropagation();
+    const visible = inspectorPanel.style.display === 'flex';
+    inspectorPanel.style.display = visible ? 'none' : 'flex';
+    if (!visible) {
+        switchDevTab('console');
+        document.getElementById('devToolsUrl').textContent = getActiveTab()?.url || '';
+    }
+}
+function closeInspector() { inspectorPanel.style.display = 'none'; }
+
+// ============================================================
+// TAB SYSTEM (with drag-to-reorder)
+// ============================================================
+function createNewTab(initialUrl = 'about:blank') {
+    const id = 'tab_' + (++tabCounter);
+    const iframe = document.createElement('iframe');
+    iframe.id = 'frame_' + id;
+    iframe.className = 'browser-frame';
+    iframe.setAttribute('allow', 'autoplay; encrypted-media; picture-in-picture; clipboard-write; fullscreen');
+    applySandboxRules(iframe);
+    document.getElementById('iframeContainer').appendChild(iframe);
+
+    const tab = { id, url: initialUrl, title: 'New Tab', history: [], currentIndex: -1, iframe };
+    appTabs.push(tab);
+
+    const btn = document.createElement('div');
+    btn.className = 'browser-tab';
+    btn.id = 'ui_' + id;
+    btn.draggable = true;
+    btn.innerHTML = `<span class="tab-title">New Tab</span><button class="close-tab-btn" onclick="closeTab('${id}', event)">×</button>`;
+    btn.onclick = (e) => { if (!e.target.classList.contains('close-tab-btn')) switchAppTab(id); };
+
+    // Tab drag events
+    btn.addEventListener('dragstart', (e) => { dragTabId = id; btn.classList.add('dragging'); e.dataTransfer.effectAllowed = 'move'; });
+    btn.addEventListener('dragend', () => { btn.classList.remove('dragging'); dragTabId = null; document.querySelectorAll('.browser-tab').forEach(t => t.classList.remove('drag-over')); });
+    btn.addEventListener('dragover', (e) => { e.preventDefault(); if (dragTabId && dragTabId !== id) btn.classList.add('drag-over'); });
+    btn.addEventListener('dragleave', () => btn.classList.remove('drag-over'));
+    btn.addEventListener('drop', (e) => { e.preventDefault(); btn.classList.remove('drag-over'); if (dragTabId && dragTabId !== id) reorderTab(dragTabId, id); });
+
+    document.getElementById('browserTabsBar').insertBefore(btn, document.querySelector('.new-tab-btn'));
+    iframe.onload = () => handleIframeLoad(tab);
+    switchAppTab(id);
+    if (initialUrl !== 'about:blank') loadUrl(initialUrl);
+    return id;
+}
+
+function reorderTab(fromId, toId) {
+    const fromIdx = appTabs.findIndex(t => t.id === fromId);
+    const toIdx = appTabs.findIndex(t => t.id === toId);
+    if (fromIdx === -1 || toIdx === -1) return;
+    const [moved] = appTabs.splice(fromIdx, 1);
+    appTabs.splice(toIdx, 0, moved);
+
+    const bar = document.getElementById('browserTabsBar');
+    const newBtn = document.getElementById('browser-tabs-bar-new-tab-btn') || bar.querySelector('.new-tab-btn');
+    const fromEl = document.getElementById('ui_' + fromId);
+    const toEl = document.getElementById('ui_' + toId);
+    if (fromIdx < toIdx) bar.insertBefore(fromEl, toEl.nextSibling);
+    else bar.insertBefore(fromEl, toEl);
+}
+
+function switchAppTab(id) {
+    activeTabId = id;
+    appTabs.forEach(t => {
+        t.iframe.classList.toggle('active', t.id === id);
+        const el = document.getElementById('ui_' + t.id);
+        if (el) el.classList.toggle('active', t.id === id);
+    });
+    const active = getActiveTab();
+    if (active) {
+        document.getElementById('urlInput').value = active.url !== 'about:blank' ? active.url : '';
+        updateNavButtons();
+        if (inspectorPanel.style.display === 'flex')
+            document.getElementById('devToolsUrl').textContent = active.url;
+    }
+}
+
+function closeTab(id, e) {
+    e.stopPropagation();
+    if (appTabs.length === 1) return; // Keep at least one tab
+    document.getElementById('ui_' + id)?.remove();
+    document.getElementById('frame_' + id)?.remove();
+    const idx = appTabs.findIndex(t => t.id === id);
+    appTabs.splice(idx, 1);
+    if (activeTabId === id) {
+        const next = appTabs[idx] || appTabs[idx - 1];
+        if (next) switchAppTab(next.id);
+    }
+}
+
+function getActiveTab() { return appTabs.find(t => t.id === activeTabId) || null; }
+
+// ============================================================
+// NAVIGATION
+// ============================================================
+function loadUrl(urlToLoad = null, isNav = false) {
+    const tab = getActiveTab();
+    if (!tab) return;
+    let url = urlToLoad !== null ? urlToLoad : document.getElementById('urlInput').value.trim();
+    if (!url) return;
+
+    // Smart URL detection
+    if (!url.startsWith('http') && !url.startsWith('about:') && !url.startsWith('data:')) {
+        if (url.includes('.') && !url.includes(' ') && !url.match(/^[a-z]+\s/i)) {
+            url = 'https://' + url;
+        } else {
+            url = 'https://www.google.com/search?q=' + encodeURIComponent(url);
+        }
+    }
+
+    tab.url = url;
+    document.getElementById('urlInput').value = url;
+
+    if (!isNav) {
+        tab.history = tab.history.slice(0, tab.currentIndex + 1);
+        tab.history.push(url);
+        tab.currentIndex++;
+    }
+
+    // Show/hide new tab page
+    const ntPage = document.getElementById('newtab_' + tab.id);
+    if (ntPage) ntPage.style.display = 'none';
+
+    tab.iframe.style.display = 'block';
+    tab.iframe.src = url;
+
+    const titleEl = document.querySelector(`#ui_${tab.id} .tab-title`);
+    if (titleEl) titleEl.textContent = getDomain(url) || 'Loading...';
+    updateNavButtons();
+    if (inspectorPanel.style.display === 'flex')
+        document.getElementById('devToolsUrl').textContent = url;
+}
+
+function handleUrlKeyPress(e) {
+    if (e.key === 'Enter') { e.preventDefault(); loadUrl(); }
+    if (e.key === 'ArrowUp') { document.getElementById('urlInput').select(); }
+}
+
+function goBack() {
+    const t = getActiveTab();
+    if (t && t.currentIndex > 0) { t.currentIndex--; loadUrl(t.history[t.currentIndex], true); }
+}
+function goForward() {
+    const t = getActiveTab();
+    if (t && t.currentIndex < t.history.length - 1) { t.currentIndex++; loadUrl(t.history[t.currentIndex], true); }
+}
+function refresh() {
+    const t = getActiveTab();
+    if (t) { if (t.url === 'about:blank') return; loadUrl(t.url, true); }
+}
+function goHome() {
+    const t = getActiveTab();
+    if (t) showNewTabPage(t);
+}
+
+function updateNavButtons() {
+    const t = getActiveTab();
+    if (!t) return;
+    document.getElementById('backBtn').disabled = t.currentIndex <= 0;
+    document.getElementById('fwdBtn').disabled = t.currentIndex >= t.history.length - 1;
+}
+
+function handleIframeLoad(tab) {
+    try {
+        const frameDoc = tab.iframe.contentDocument || tab.iframe.contentWindow.document;
+        const title = frameDoc.title;
+        if (title) {
+            const titleEl = document.querySelector(`#ui_${tab.id} .tab-title`);
+            if (titleEl) titleEl.textContent = title.length > 25 ? title.substring(0, 22) + '…' : title;
+            tab.title = title;
+        }
+        frameDoc.addEventListener('click', (e) => {
+            const a = e.target.closest('a');
+            if (a && a.href && !a.href.startsWith('javascript:')) {
+                e.preventDefault();
+                if (activeTabId === tab.id) loadUrl(a.href);
+                else createNewTab(a.href);
+            }
+        });
+    } catch(e) { /* Cross-origin — expected */ }
+}
+
+function showNewTabPage(tab) {
+    tab.url = 'about:blank';
+    tab.iframe.style.display = 'none';
+    document.getElementById('urlInput').value = '';
+    const titleEl = document.querySelector(`#ui_${tab.id} .tab-title`);
+    if (titleEl) titleEl.textContent = 'New Tab';
+    let ntPage = document.getElementById('newtab_' + tab.id);
+    if (!ntPage) {
+        ntPage = document.createElement('div');
+        ntPage.className = 'newtab-page';
+        ntPage.id = 'newtab_' + tab.id;
+        ntPage.innerHTML = `
+            <div class="newtab-logo">Nex<span>us</span></div>
+            <input class="newtab-search" placeholder="Search or enter URL" onkeydown="handleNtSearch(event, this)">
+            <div class="newtab-hint">Press Enter to search or go to a URL</div>`;
+        document.getElementById('iframeContainer').appendChild(ntPage);
+    }
+    ntPage.style.display = 'flex';
+    updateNavButtons();
+}
+
+function handleNtSearch(e, input) {
+    if (e.key === 'Enter') {
+        document.getElementById('urlInput').value = input.value;
+        loadUrl(input.value);
+    }
+}
+
+// ============================================================
+// BOOKMARKS (with names, rename, drag-reorder)
+// ============================================================
+function saveBookmarks() {
+    localStorage.setItem('proxyBookmarks', JSON.stringify(bookmarks));
+}
+
+function addBookmark() {
+    const tab = getActiveTab();
+    const url = tab?.url;
+    if (!url || url === 'about:blank') return;
+    if (bookmarks.some(b => b.url === url)) {
+        // Flash the star to indicate already bookmarked
+        const btn = document.querySelector('[title="Bookmark this page"]');
+        if (btn) { btn.style.color = '#f4b400'; setTimeout(() => btn.style.color = '', 800); }
+        return;
+    }
+    // Try to get the real page title from the iframe
+    let name = getDomain(url);
+    try {
+        const frameDoc = tab.iframe.contentDocument || tab.iframe.contentWindow.document;
+        if (frameDoc && frameDoc.title) name = frameDoc.title;
+    } catch(e) { /* cross-origin, use domain */ }
+    // Also check the tab title element
+    const titleEl = document.querySelector(`#ui_${tab.id} .tab-title`);
+    if (titleEl && titleEl.textContent && titleEl.textContent !== 'New Tab' && titleEl.textContent !== 'Loading...') {
+        name = titleEl.textContent;
+    }
+    bookmarks.push({ url, name });
+    saveBookmarks();
+    renderBookmarks();
+    // Visual feedback
+    const btn = document.querySelector('[title="Bookmark this page"]');
+    if (btn) { btn.style.color = '#f4b400'; setTimeout(() => btn.style.color = '', 1000); }
+}
+
+function deleteBookmark(idx) {
+    bookmarks.splice(idx, 1);
+    saveBookmarks();
+    renderBookmarks();
+}
+
+function renameBookmark(idx, newName) {
+    if (bookmarks[idx]) {
+        bookmarks[idx].name = newName.trim() || getDomain(bookmarks[idx].url);
+        saveBookmarks();
+    }
+}
+
+function renderBookmarks() {
+    const bar = document.getElementById('bookmarksBar');
+    bar.innerHTML = '';
+
+    bookmarks.forEach((bm, i) => {
+        const pill = document.createElement('div');
+        pill.className = 'bookmark-pill';
+        pill.draggable = true;
+        pill.dataset.idx = i;
+        pill.title = bm.url;
+
+        const nameSpan = document.createElement('span');
+        nameSpan.className = 'bookmark-name';
+        nameSpan.textContent = bm.name;
+        nameSpan.onclick = (e) => { e.stopPropagation(); loadUrl(bm.url); };
+
+        const delBtn = document.createElement('button');
+        delBtn.className = 'del-bookmark';
+        delBtn.textContent = '×';
+        delBtn.title = 'Remove bookmark';
+        delBtn.onclick = (e) => { e.stopPropagation(); deleteBookmark(i); };
+
+        pill.appendChild(nameSpan);
+        pill.appendChild(delBtn);
+
+        // Right-click context menu
+        pill.addEventListener('contextmenu', (e) => {
+            e.preventDefault(); e.stopPropagation();
+            ctxBookmarkIdx = i;
+            bookmarkCtxMenu.style.display = 'block';
+            bookmarkCtxMenu.style.left = e.clientX + 'px';
+            bookmarkCtxMenu.style.top = e.clientY + 'px';
+        });
+
+        // Drag-to-reorder bookmarks
+        pill.addEventListener('dragstart', (e) => {
+            dragBookmarkIdx = i;
+            pill.classList.add('dragging');
+            e.dataTransfer.effectAllowed = 'move';
+        });
+        pill.addEventListener('dragend', () => {
+            pill.classList.remove('dragging');
+            dragBookmarkIdx = null;
+            document.querySelectorAll('.bookmark-pill').forEach(p => p.classList.remove('drag-over'));
+        });
+        pill.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            if (dragBookmarkIdx !== null && dragBookmarkIdx !== i) pill.classList.add('drag-over');
+        });
+        pill.addEventListener('dragleave', () => pill.classList.remove('drag-over'));
+        pill.addEventListener('drop', (e) => {
+            e.preventDefault();
+            pill.classList.remove('drag-over');
+            if (dragBookmarkIdx !== null && dragBookmarkIdx !== i) {
+                const [moved] = bookmarks.splice(dragBookmarkIdx, 1);
+                bookmarks.splice(i, 0, moved);
+                saveBookmarks();
+                renderBookmarks();
+            }
+        });
+
+        bar.appendChild(pill);
+    });
+}
+
+// Context menu actions
+function ctxRename() {
+    bookmarkCtxMenu.style.display = 'none';
+    if (ctxBookmarkIdx === null) return;
+    const bar = document.getElementById('bookmarksBar');
+    const pills = bar.querySelectorAll('.bookmark-pill');
+    const pill = pills[ctxBookmarkIdx];
+    if (!pill) return;
+    const nameSpan = pill.querySelector('.bookmark-name');
+    const currentName = bookmarks[ctxBookmarkIdx].name;
+    const idx = ctxBookmarkIdx;
+
+    const input = document.createElement('input');
+    input.className = 'bookmark-name-input';
+    input.value = currentName;
+    nameSpan.replaceWith(input);
+    input.focus(); input.select();
+
+    function commit() {
+        renameBookmark(idx, input.value);
+        renderBookmarks();
+    }
+    input.addEventListener('blur', commit);
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); commit(); } if (e.key === 'Escape') renderBookmarks(); });
+    input.addEventListener('click', (e) => e.stopPropagation());
+}
+
+function ctxOpenNewTab() {
+    bookmarkCtxMenu.style.display = 'none';
+    if (ctxBookmarkIdx !== null) createNewTab(bookmarks[ctxBookmarkIdx].url);
+}
+
+function ctxDelete() {
+    bookmarkCtxMenu.style.display = 'none';
+    if (ctxBookmarkIdx !== null) deleteBookmark(ctxBookmarkIdx);
+}
+
+document.addEventListener('click', () => { bookmarkCtxMenu.style.display = 'none'; });
+
+// ============================================================
+// SECURITY & SANDBOX
+// ============================================================
+function updateSettings() {
+    appSettings.interceptLinks = document.getElementById('interceptToggle').checked;
+    appSettings.adBlock = document.getElementById('adBlockToggle').checked;
+    appTabs.forEach(t => applySandboxRules(t.iframe));
+    const active = getActiveTab();
+    if (active && active.url !== 'about:blank') loadUrl(active.url, true);
+}
+
+function applySandboxRules(f) {
+    let rules = 'allow-scripts allow-same-origin allow-forms allow-downloads allow-presentation';
+    if (!appSettings.interceptLinks) rules += ' allow-popups allow-popups-to-escape-sandbox allow-top-navigation-by-user-activation';
+    if (!appSettings.adBlock) rules += ' allow-top-navigation';
+    f.setAttribute('sandbox', rules);
+}
+
+// ============================================================
+// AUTO-HIDE
+// ============================================================
+let isAutoHideMode = false;
+window.addEventListener('keydown', (e) => {
+    if (e.altKey && e.key.toLowerCase() === 'h') {
+        e.preventDefault();
+        isAutoHideMode = !isAutoHideMode;
+        closeAllPopups({});
+        const wrapper = document.getElementById('ui-wrapper');
+        if (isAutoHideMode) wrapper.classList.add('auto-hidden');
+        else { wrapper.classList.remove('auto-hidden'); wrapper.classList.remove('peek'); }
+    }
+});
+window.addEventListener('mousemove', (e) => {
+    if (!isAutoHideMode) return;
+    const wrapper = document.getElementById('ui-wrapper');
+    if (e.clientY <= 15) wrapper.classList.add('peek');
+    else if (e.clientY > wrapper.offsetHeight + 20) wrapper.classList.remove('peek');
+});
+
+// ============================================================
+// TOOLBAR TOGGLE
+// ============================================================
+function toggleToolbar() {
+    mainToolbar.classList.toggle('hidden');
+    document.getElementById('hideToolbarToggle').checked = mainToolbar.classList.contains('hidden');
+}
+
+// ============================================================
+// YT EXTRACTOR
+// ============================================================
+function convertAndOpenYT() {
+    let input = document.getElementById('ytInput').value.trim();
+    if (input.includes('<iframe')) {
+        const m = input.match(/src=[\"']([^\"']+)[\"']/);
+        if (m) input = m[1];
+    }
+    const idMatch = input.match(/(?:youtube\.com\/(?:[^\/]+\/.+\/|(?:v|e(?:mbed)?)\/|.*[?&]v=)|youtu\.be\/|youtubeeducation\.com\/embed\/)([^"&?\/\s]{11})/);
+    if (idMatch) {
+        const embedUrl = `https://www.youtube-nocookie.com/embed/${idMatch[1]}?autoplay=1&mute=1&enablejsapi=1&rel=0`;
+        ytConverterModal.style.display = 'none';
+        document.getElementById('ytInput').value = '';
+        createNewTab(embedUrl);
+    } else {
+        const err = document.getElementById('ytError');
+        err.style.display = 'block';
+        setTimeout(() => err.style.display = 'none', 3000);
+    }
+}
+
+// ============================================================
+// DEV TOOLS — CONSOLE (REAL, intercepts window methods + fetch + XHR)
+// ============================================================
+let originalConsole = {};
+let consoleBuffer = []; // buffer entries before DOM is ready
+
+function interceptConsoleMethods() {
+    ['log','warn','error','info','debug','dir','table','group','groupEnd','time','timeEnd'].forEach(method => {
+        originalConsole[method] = console[method].bind(console);
+        console[method] = (...args) => {
+            originalConsole[method](...args);
+            if (['group','groupEnd'].includes(method)) return;
+            const level = ['debug','dir','table','time','timeEnd'].includes(method) ? 'log'
+                        : ['warn','error','info'].includes(method) ? method : 'log';
+            const msg = args.map(a => {
+                if (a === null) return 'null';
+                if (a === undefined) return 'undefined';
+                if (a instanceof Error) return a.stack || a.message;
+                if (typeof a === 'object') { try { return JSON.stringify(a, null, 2); } catch(e) { return String(a); } }
+                return String(a);
+            }).join(' ');
+            addConsoleEntry(level, msg, ts());
+        };
+    });
+
+    // Intercept fetch to log to network + console
+    const _origFetch = window.fetch;
+    window.fetch = (...args) => {
+        const url = typeof args[0] === 'string' ? args[0] : args[0]?.url || '(unknown)';
+        const method = args[1]?.method || 'GET';
+        const startTime = performance.now();
+        addConsoleEntry('info', `[Fetch] ${method} ${url}`, ts());
+        return _origFetch(...args).then(res => {
+            const dur = Math.round(performance.now() - startTime);
+            const cls = res.ok ? 'log' : 'warn';
+            addConsoleEntry(cls, `[Fetch] ${res.status} ${res.statusText} ← ${url} (${dur}ms)`, ts());
+            return res;
+        }).catch(err => {
+            addConsoleEntry('error', `[Fetch] FAILED ${url} — ${err}`, ts());
+            throw err;
+        });
+    };
+
+    // Intercept XMLHttpRequest
+    const _origXHROpen = XMLHttpRequest.prototype.open;
+    const _origXHRSend = XMLHttpRequest.prototype.send;
+    XMLHttpRequest.prototype.open = function(method, url, ...rest) {
+        this._nexusMethod = method;
+        this._nexusUrl = url;
+        this._nexusStart = performance.now();
+        return _origXHROpen.call(this, method, url, ...rest);
+    };
+    XMLHttpRequest.prototype.send = function(...args) {
+        addConsoleEntry('info', `[XHR] ${this._nexusMethod || 'GET'} ${this._nexusUrl || '?'}`, ts());
+        this.addEventListener('loadend', () => {
+            const dur = Math.round(performance.now() - (this._nexusStart || 0));
+            const ok = this.status >= 200 && this.status < 400;
+            addConsoleEntry(ok ? 'log' : 'warn', `[XHR] ${this.status} ← ${this._nexusUrl} (${dur}ms)`, ts());
+        });
+        return _origXHRSend.call(this, ...args);
+    };
+
+    window.addEventListener('error', (e) => {
+        addConsoleEntry('error', `Uncaught ${e.message}\n    at ${e.filename}:${e.lineno}:${e.colno}`, ts());
+    });
+    window.addEventListener('unhandledrejection', (e) => {
+        addConsoleEntry('error', `Unhandled Promise Rejection: ${e.reason}`, ts());
+    });
+
+    // Boot messages
+    addConsoleEntry('info', '🛠 Nexus DevTools — Console ready. Intercepting console, fetch, and XHR.', ts());
+    addConsoleEntry('log', `navigator.userAgent: ${navigator.userAgent}`, ts());
+    addConsoleEntry('log', `window.location: ${location.href}`, ts());
+}
+
+function addConsoleEntry(type, msg, time) {
+    const output = document.getElementById('consoleOutput');
+    if (!output) return;
+    const entry = document.createElement('div');
+    entry.className = `con-entry ${type}`;
+    entry.dataset.type = type;
+    // Preserve newlines
+    entry.innerHTML = `<span class="con-timestamp">${time}</span>${esc(msg).replace(/\n/g, '<br>&nbsp;&nbsp;')}`;
+    output.appendChild(entry);
+    // Apply filter inline — only hide if filter says so
+    const alwaysShow = ['info','cmd','result'].includes(type);
+    if (!alwaysShow) {
+        const visible = (type === 'log' && consoleFilters.log)
+            || (type === 'warn' && consoleFilters.warn)
+            || (type === 'error' && consoleFilters.error);
+        entry.style.display = visible ? 'block' : 'none';
+    }
+    output.scrollTop = output.scrollHeight;
+}
+
+function applyConsoleFilters() {
+    document.querySelectorAll('#consoleOutput .con-entry').forEach(el => {
+        const t = el.dataset.type;
+        if (['info','cmd','result'].includes(t)) { el.style.display = 'block'; return; }
+        const visible = (t === 'log' && consoleFilters.log)
+            || (t === 'warn' && consoleFilters.warn)
+            || (t === 'error' && consoleFilters.error);
+        el.style.display = visible ? 'block' : 'none';
+    });
+}
+
+function toggleFilter(type) {
+    consoleFilters[type] = !consoleFilters[type];
+    const btn = document.getElementById('filter' + type.charAt(0).toUpperCase() + type.slice(1));
+    if (btn) btn.classList.toggle('active', consoleFilters[type]);
+    applyConsoleFilters();
+}
+
+function clearConsole() {
+    document.getElementById('consoleOutput').innerHTML = '';
+    addConsoleEntry('info', 'Console cleared.', ts());
+}
+
+function handleConsoleCommand(e) {
+    const input = e.target;
+    if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        if (consoleHistoryIdx < consoleHistory.length - 1) {
+            consoleHistoryIdx++;
+            input.value = consoleHistory[consoleHistory.length - 1 - consoleHistoryIdx] || '';
+        }
+        return;
+    }
+    if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        if (consoleHistoryIdx > 0) {
+            consoleHistoryIdx--;
+            input.value = consoleHistory[consoleHistory.length - 1 - consoleHistoryIdx] || '';
+        } else { consoleHistoryIdx = -1; input.value = ''; }
+        return;
+    }
+    if (e.key !== 'Enter') return;
+
+    const cmd = input.value.trim();
+    if (!cmd) return;
+    consoleHistory.push(cmd);
+    consoleHistoryIdx = -1;
+
+    addConsoleEntry('cmd', '> ' + cmd, ts());
+
+    try {
+        // eslint-disable-next-line no-eval
+        let result = (0, eval)(cmd);
+        if (result instanceof Promise) {
+            result.then(v => addConsoleEntry('result', '← ' + formatValue(v), ts()))
+                  .catch(err => addConsoleEntry('error', String(err), ts()));
+            addConsoleEntry('result', '← Promise {<pending>}', ts());
+        } else {
+            addConsoleEntry('result', '← ' + formatValue(result), ts());
+        }
+    } catch(err) {
+        addConsoleEntry('error', String(err), ts());
+    }
+
+    input.value = '';
+}
+
+function formatValue(v) {
+    if (v === undefined) return 'undefined';
+    if (v === null) return 'null';
+    if (typeof v === 'function') return v.toString().split('\n')[0] + ' … }';
+    if (typeof v === 'object') { try { return JSON.stringify(v, null, 2); } catch(e) { return String(v); } }
+    return String(v);
+}
+
+// ============================================================
+// DEV TOOLS — NETWORK (Real PerformanceObserver)
+// ============================================================
+function initNetworkObserver() {
+    networkLog = Array.from(performance.getEntriesByType('resource')).map(enrichEntry);
+    networkLog.push(...Array.from(performance.getEntriesByType('navigation')).map(enrichEntry));
+
+    if (window.PerformanceObserver) {
+        const obs = new PerformanceObserver((list) => {
+            const newEntries = list.getEntries().map(enrichEntry);
+            networkLog.push(...newEntries);
+            if (document.getElementById('viewNetwork').classList.contains('active')) renderNetwork();
+        });
+        try { obs.observe({ entryTypes: ['resource', 'navigation'] }); } catch(e) {}
+    }
+}
+
+function enrichEntry(r) {
+    return {
+        name: r.name,
+        shortName: (() => {
+            try {
+                const u = new URL(r.name);
+                let n = u.pathname.split('/').pop() || u.hostname;
+                if (n.length > 50) n = '…' + n.slice(-47);
+                return n || r.name;
+            } catch(e) { return r.name; }
+        })(),
+        type: r.initiatorType || (r.entryType === 'navigation' ? 'navigation' : 'other'),
+        duration: Math.round(r.duration),
+        startTime: r.startTime,
+        transferSize: r.transferSize || 0,
+        encodedBodySize: r.encodedBodySize || 0,
+        decodedBodySize: r.decodedBodySize || 0,
+        fetchStart: r.fetchStart,
+        responseStart: r.responseStart || 0,
+        responseEnd: r.responseEnd || 0,
+        domainLookupStart: r.domainLookupStart || 0,
+        domainLookupEnd: r.domainLookupEnd || 0,
+        connectStart: r.connectStart || 0,
+        connectEnd: r.connectEnd || 0,
+        _raw: r
+    };
+}
+
+function refreshNetworkData() {
+    networkLog = Array.from(performance.getEntriesByType('resource')).map(enrichEntry);
+    networkLog.push(...Array.from(performance.getEntriesByType('navigation')).map(enrichEntry));
+    renderNetwork();
+}
+
+function clearNetwork() {
+    networkLog = [];
+    selectedNetEntry = null;
+    document.getElementById('netDetailPanel').style.display = 'none';
+    renderNetwork();
+}
+
+function renderNetwork() {
+    const out = document.getElementById('networkOutput');
+    const term = document.getElementById('netSearch').value.toLowerCase();
+    const typeFilter = document.getElementById('netTypeFilter').value;
+    const sort = document.getElementById('netSort').value;
+
+    let filtered = networkLog.filter(r => {
+        const matchText = !term || r.name.toLowerCase().includes(term) || r.type.toLowerCase().includes(term);
+        const matchType = !typeFilter || r.type === typeFilter || (typeFilter === 'fetch' && (r.type === 'fetch' || r.type === 'xmlhttprequest'));
+        return matchText && matchType;
+    });
+
+    if (sort === 'time') filtered.sort((a,b) => b.startTime - a.startTime);
+    else if (sort === 'name') filtered.sort((a,b) => a.shortName.localeCompare(b.shortName));
+    else if (sort === 'type') filtered.sort((a,b) => a.type.localeCompare(b.type));
+    else if (sort === 'size') filtered.sort((a,b) => (b.transferSize || 0) - (a.transferSize || 0));
+    else if (sort === 'dur') filtered.sort((a,b) => b.duration - a.duration);
+
+    const totalBytes = filtered.reduce((s, r) => s + (r.transferSize || 0), 0);
+    document.getElementById('netStats').textContent = `${filtered.length} requests • ${formatBytes(totalBytes)} transferred`;
+
+    out.innerHTML = filtered.length === 0
+        ? '<div style="padding:20px;color:#666;text-align:center;">No network requests captured. Load a page to see traffic.</div>'
+        : '';
+
+    filtered.forEach(r => {
+        const statusClass = 'status-2xx'; // Can't get HTTP status from PerformanceEntry
+        const row = document.createElement('div');
+        row.className = 'net-row';
+        row.title = r.name;
+        row.innerHTML = `
+            <div class="col-status ${statusClass}">—</div>
+            <div class="col-method">${r.type === 'navigation' ? 'GET' : r.type.toUpperCase().slice(0,6)}</div>
+            <div class="col-name" title="${esc(r.name)}">${esc(r.shortName)}</div>
+            <div class="col-type">${esc(r.type)}</div>
+            <div class="col-size">${formatBytes(r.transferSize)}</div>
+            <div class="col-time">${r.duration}</div>`;
+        row.onclick = () => showNetworkDetail(r, row);
+        out.appendChild(row);
+    });
+}
+
+function showNetworkDetail(entry, row) {
+    document.querySelectorAll('.net-row.selected-row').forEach(r => r.classList.remove('selected-row'));
+    row.classList.add('selected-row');
+    const panel = document.getElementById('netDetailPanel');
+    panel.style.display = 'block';
+    const dns = Math.round(entry.domainLookupEnd - entry.domainLookupStart);
+    const conn = Math.round(entry.connectEnd - entry.connectStart);
+    const ttfb = Math.round(entry.responseStart - entry.fetchStart);
+    const dl = Math.round(entry.responseEnd - entry.responseStart);
+    panel.innerHTML = `
+        <div class="net-detail-section">
+            <div class="net-detail-title">General</div>
+            <div class="net-detail-row"><span class="net-detail-key">Request URL:</span><span class="net-detail-value">${esc(entry.name)}</span></div>
+            <div class="net-detail-row"><span class="net-detail-key">Initiator Type:</span><span class="net-detail-value">${esc(entry.type)}</span></div>
+            <div class="net-detail-row"><span class="net-detail-key">Transfer Size:</span><span class="net-detail-value">${formatBytes(entry.transferSize)}</span></div>
+            <div class="net-detail-row"><span class="net-detail-key">Decoded Body Size:</span><span class="net-detail-value">${formatBytes(entry.decodedBodySize)}</span></div>
+        </div>
+        <div class="net-detail-section">
+            <div class="net-detail-title">Timing</div>
+            <div class="net-detail-row"><span class="net-detail-key">DNS Lookup:</span><span class="net-detail-value">${dns} ms</span></div>
+            <div class="net-detail-row"><span class="net-detail-key">TCP Connection:</span><span class="net-detail-value">${conn} ms</span></div>
+            <div class="net-detail-row"><span class="net-detail-key">Time to First Byte:</span><span class="net-detail-value">${ttfb} ms</span></div>
+            <div class="net-detail-row"><span class="net-detail-key">Content Download:</span><span class="net-detail-value">${dl} ms</span></div>
+            <div class="net-detail-row"><span class="net-detail-key">Total Duration:</span><span class="net-detail-value">${entry.duration} ms</span></div>
+            <div class="net-detail-row"><span class="net-detail-key">Start Time:</span><span class="net-detail-value">${Math.round(entry.startTime)} ms (page load)</span></div>
+        </div>`;
+}
+
+// ============================================================
+// DEV TOOLS — ELEMENTS (Real DOM Inspector)
+// ============================================================
+let elementsTree = null;
+let inspectSelectedNode = null;
+
+function refreshElements() {
+    const tree = document.getElementById('elemTree');
+    tree.innerHTML = '';
+    const searchTerm = document.getElementById('elemSearch').value.toLowerCase();
+    renderDomNode(document.documentElement, tree, 0, searchTerm);
+}
+
+function filterElements() {
+    refreshElements();
+}
+
+function renderDomNode(node, container, depth, filter = '') {
+    if (node.nodeType === Node.TEXT_NODE) {
+        const text = node.textContent.trim();
+        if (!text) return;
+        const span = document.createElement('div');
+        span.className = 'elem-node';
+        span.style.paddingLeft = (depth * 14) + 'px';
+        span.innerHTML = `<span class="elem-text">"${esc(text.length > 60 ? text.slice(0,57)+'…' : text)}"</span>`;
+        container.appendChild(span);
+        return;
+    }
+    if (node.nodeType !== Node.ELEMENT_NODE) return;
+
+    const tagName = node.tagName.toLowerCase();
+    const hasChildren = node.childNodes.length > 0;
+
+    // Filter
+    if (filter) {
+        const classes = node.className ? '.' + (typeof node.className === 'string' ? node.className.split(' ').join('.') : '') : '';
+        const id = node.id ? '#' + node.id : '';
+        const match = tagName.includes(filter) || classes.includes(filter) || id.includes(filter);
+        if (!match && !node.querySelector(`[class*="${filter}"], [id*="${filter}"]`) && !Array.from(node.querySelectorAll('*')).some(el => el.tagName.toLowerCase().includes(filter))) return;
+    }
+
+    const wrapper = document.createElement('div');
+
+    const row = document.createElement('div');
+    row.className = 'elem-node';
+    row.style.paddingLeft = (depth * 14) + 'px';
+
+    let attrs = '';
+    for (const attr of node.attributes || []) {
+        attrs += ` <span class="elem-attr-name">${esc(attr.name)}</span>="<span class="elem-attr-val">${esc(attr.value.length > 40 ? attr.value.slice(0,37)+'…' : attr.value)}</span>"`;
+    }
+
+    if (hasChildren) {
+        row.innerHTML = `<span class="elem-toggle" data-open="true">▾</span><span class="elem-tag">&lt;${tagName}</span>${attrs}<span class="elem-tag">&gt;</span>`;
+        row.querySelector('.elem-toggle').onclick = (e) => {
+            e.stopPropagation();
+            const open = e.target.dataset.open === 'true';
+            childrenDiv.style.display = open ? 'none' : 'block';
+            e.target.textContent = open ? '▸' : '▾';
+            e.target.dataset.open = !open;
+        };
+    } else {
+        row.innerHTML = `<span class="elem-toggle"></span><span class="elem-tag">&lt;${tagName}</span>${attrs}<span class="elem-tag"> /&gt;</span>`;
+    }
+
+    row.onclick = (e) => {
+        if (e.target.classList.contains('elem-toggle')) return;
+        document.querySelectorAll('.elem-node.selected').forEach(el => el.classList.remove('selected'));
+        row.classList.add('selected');
+        inspectSelectedNode = node;
+        showElementStyles(node);
+    };
+
+    wrapper.appendChild(row);
+
+    const childrenDiv = document.createElement('div');
+    childrenDiv.className = 'elem-children';
+    for (const child of node.childNodes) {
+        renderDomNode(child, childrenDiv, depth + 1, filter);
+    }
+    if (hasChildren) wrapper.appendChild(childrenDiv);
+    container.appendChild(wrapper);
+}
+
+function showElementStyles(node) {
+    const panel = document.getElementById('elemStyles');
+    if (!node) { panel.innerHTML = '<div style="color:#555;padding:4px;">No element selected</div>'; return; }
+
+    try {
+        const computed = window.getComputedStyle(node);
+        const important = ['display','position','width','height','margin','padding','color','background','font-size','font-family','border','flex','z-index','overflow','opacity','transform','box-shadow'];
+        let html = `<div style="color:#4ec9b0;margin-bottom:6px;">${node.tagName.toLowerCase()}${node.id ? '#'+node.id : ''}${node.className && typeof node.className === 'string' ? '.'+node.className.trim().split(' ').join('.') : ''}</div>`;
+        html += '<div style="color:#888;font-size:10px;margin-bottom:4px;">COMPUTED STYLES (key properties)</div>';
+        important.forEach(prop => {
+            const val = computed[prop];
+            if (val && val !== 'none' && val !== 'normal' && val !== 'auto' && val !== '0px' && val !== 'rgba(0, 0, 0, 0)' && val !== 'initial' && val !== '') {
+                html += `<div class="net-detail-row"><span class="style-prop">${prop}:</span> <span class="style-val">${esc(val)};</span></div>`;
+            }
+        });
+
+        // Inline styles
+        if (node.style && node.style.cssText) {
+            html += '<div style="color:#888;font-size:10px;margin:6px 0 4px;">INLINE STYLES</div>';
+            html += `<div style="color:#ce9178;">${esc(node.style.cssText)}</div>`;
+        }
+
+        panel.innerHTML = html;
+    } catch(e) {
+        panel.innerHTML = `<div style="color:#f48771;">Error reading styles: ${esc(e.message)}</div>`;
+    }
+}
+
+// Element picker (highlights elements on hover)
+let _highlightOverlay = null;
+function toggleInspectMode() {
+    inspectModeActive = !inspectModeActive;
+    const btn = document.getElementById('selectorBtn');
+    btn.classList.toggle('active', inspectModeActive);
+    if (inspectModeActive) {
+        _highlightOverlay = document.createElement('div');
+        _highlightOverlay.style.cssText = 'position:fixed;pointer-events:none;border:2px solid #1a73e8;background:rgba(26,115,232,0.1);z-index:9999999;transition:all 0.05s;';
+        document.body.appendChild(_highlightOverlay);
+        document.addEventListener('mousemove', _onInspectHover);
+        document.addEventListener('click', _onInspectClick, true);
+    } else {
+        if (_highlightOverlay) { _highlightOverlay.remove(); _highlightOverlay = null; }
+        document.removeEventListener('mousemove', _onInspectHover);
+        document.removeEventListener('click', _onInspectClick, true);
+    }
+}
+
+function _onInspectHover(e) {
+    if (!inspectModeActive || !_highlightOverlay) return;
+    if (e.target.closest('#inspectorPanel')) return;
+    const rect = e.target.getBoundingClientRect();
+    Object.assign(_highlightOverlay.style, { top: rect.top + 'px', left: rect.left + 'px', width: rect.width + 'px', height: rect.height + 'px' });
+}
+
+function _onInspectClick(e) {
+    if (!inspectModeActive) return;
+    if (e.target.closest('#inspectorPanel')) return;
+    e.preventDefault(); e.stopPropagation();
+    toggleInspectMode(); // Turn off inspect mode
+    refreshElements();
+    showElementStyles(e.target);
+    // Scroll to selected node (best effort)
+    setTimeout(() => {
+        const selected = document.querySelector('#elemTree .elem-node.selected');
+        if (selected) selected.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }, 100);
+}
+
+// ============================================================
+// DEV TAB SWITCHING
+// ============================================================
+function switchDevTab(tabName) {
+    document.querySelectorAll('.insp-tab').forEach(b => b.classList.remove('active'));
+    document.querySelectorAll('.insp-view').forEach(v => v.classList.remove('active'));
+    const capName = tabName.charAt(0).toUpperCase() + tabName.slice(1);
+    document.getElementById('btn' + capName)?.classList.add('active');
+    document.getElementById('view' + capName)?.classList.add('active');
+    if (tabName === 'network') renderNetwork();
+    if (tabName === 'elements') refreshElements();
+}
+
+function updateDevToolsPos() {
+    const pos = document.getElementById('devToolsPos').value;
+    if (pos === 'right') {
+        inspectorPanel.style.width = '40%';
+        inspectorPanel.style.height = '100%';
+        inspectorPanel.style.bottom = '0';
+        inspectorPanel.style.left = 'auto';
+        inspectorPanel.style.right = '0';
+        inspectorPanel.style.top = '0';
+        inspectorPanel.style.borderTop = 'none';
+        inspectorPanel.style.borderLeft = '3px solid var(--accent)';
+    } else {
+        inspectorPanel.style.width = '100%';
+        inspectorPanel.style.height = '40%';
+        inspectorPanel.style.bottom = '0';
+        inspectorPanel.style.left = '0';
+        inspectorPanel.style.right = '0';
+        inspectorPanel.style.top = '';
+        inspectorPanel.style.borderLeft = 'none';
+        inspectorPanel.style.borderTop = '3px solid var(--accent)';
+    }
+}
+
+// ============================================================
+// DEV TOOLS RESIZE
+// ============================================================
+function initDevToolsResize() {
+    const resizer = document.getElementById('devToolsResizer');
+    let startY, startH;
+
+    resizer.addEventListener('mousedown', (e) => {
+        startY = e.clientY;
+        startH = inspectorPanel.offsetHeight;
+        document.addEventListener('mousemove', onResize);
+        document.addEventListener('mouseup', stopResize);
+        e.preventDefault();
+    });
+
+    function onResize(e) {
+        const delta = startY - e.clientY;
+        const newH = Math.max(150, Math.min(window.innerHeight - 150, startH + delta));
+        inspectorPanel.style.height = newH + 'px';
+    }
+    function stopResize() {
+        document.removeEventListener('mousemove', onResize);
+        document.removeEventListener('mouseup', stopResize);
+    }
+}
+
+// ============================================================
+// EXTENSIONS
+// ============================================================
+async function loadUnpackedExtension(e) {
+    const files = e.target.files;
+    if (!files.length) return;
+
+    let extCode = { css: '', js: '' };
+    let extName = files[0].webkitRelativePath.split('/')[0] || 'Custom Extension';
+
+    for (let i = 0; i < files.length; i++) {
+        const file = files[i];
+        if (file.name.endsWith('.css')) extCode.css += await file.text() + '\n';
+        else if (file.name.endsWith('.js')) extCode.js += await file.text() + '\n';
+    }
+
+    let savedExts = JSON.parse(localStorage.getItem('nexus_extensions') || '[]');
+    savedExts.push({ id: Date.now().toString(), name: extName, code: extCode, active: false });
+    localStorage.setItem('nexus_extensions', JSON.stringify(savedExts));
+
+    document.getElementById('extFolderInput').value = '';
+    renderExtensionsList();
+}
+
+function renderExtensionsList() {
+    let savedExts = JSON.parse(localStorage.getItem('nexus_extensions') || '[]');
+    const list = document.getElementById('loadedExtsList');
+    list.innerHTML = savedExts.length === 0 ? '<div style="font-size:12px;color:#888;text-align:center;">No extensions loaded.</div>' : '';
+
+    savedExts.forEach(ext => {
+        const div = document.createElement('div');
+        div.className = 'ext-item';
+        const isRun = ext.active;
+        div.innerHTML = `
+            <span style="font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:140px;" title="${esc(ext.name)}">📦 ${esc(ext.name)}</span>
+            <div style="display:flex;gap:5px;">
+                <button style="background:${isRun?'#8b949e':'#238636'};color:white;border:none;border-radius:4px;cursor:pointer;font-size:11px;padding:6px 10px;" onclick="toggleExtension('${ext.id}')">${isRun?'⏹️ Stop':'▶️ Run'}</button>
+                <button style="background:#da3633;color:white;border:none;border-radius:4px;cursor:pointer;font-size:11px;padding:6px 10px;" onclick="removeExtension('${ext.id}')" title="Delete">🗑️</button>
+            </div>`;
+        list.appendChild(div);
+    });
+}
+
+function toggleExtension(id) {
+    let savedExts = JSON.parse(localStorage.getItem('nexus_extensions') || '[]');
+    const idx = savedExts.findIndex(e => e.id === id);
+    if (idx === -1) return;
+    if (savedExts[idx].active) {
+        savedExts[idx].active = false;
+        removeExtStyleById(id);
+    } else {
+        savedExts[idx].active = true;
+        runExtension(savedExts[idx]);
+    }
+    localStorage.setItem('nexus_extensions', JSON.stringify(savedExts));
+    renderExtensionsList();
+}
+
+function removeExtension(id) {
+    let savedExts = JSON.parse(localStorage.getItem('nexus_extensions') || '[]');
+    const idx = savedExts.findIndex(e => e.id === id);
+    if (idx !== -1) {
+        removeExtStyleById(id);
+        savedExts.splice(idx, 1);
+        localStorage.setItem('nexus_extensions', JSON.stringify(savedExts));
+        renderExtensionsList();
+    }
+}
+
+function runExtension(ext) {
+    if (ext.code.css) {
+        const style = document.createElement('style');
+        style.setAttribute('data-ext-id', ext.id);
+        style.textContent = ext.code.css;
+        document.head.appendChild(style);
+    }
+    if (ext.code.js) {
+        try { new Function(ext.code.js)(); }
+        catch(err) { console.error('Extension Error [' + ext.name + ']:', err); }
+    }
+}
+
+function removeExtStyleById(id) {
+    document.querySelectorAll(`style[data-ext-id="${id}"]`).forEach(el => el.remove());
+}
+
+function applyExtensions() {
+    let savedExts = JSON.parse(localStorage.getItem('nexus_extensions') || '[]');
+    savedExts.forEach(ext => { if (ext.active) runExtension(ext); });
+}
+
+function clearExtensions() {
+    if (!confirm('Remove all extensions?')) return;
+    let savedExts = JSON.parse(localStorage.getItem('nexus_extensions') || '[]');
+    savedExts.forEach(ext => removeExtStyleById(ext.id));
+    localStorage.removeItem('nexus_extensions');
+    renderExtensionsList();
+}
+
+// ============================================================
+// INITIAL NEW TAB PAGE
+// ============================================================
+// Override the first tab to show new tab page
+(function() {
+    const firstTab = appTabs[0];
+    if (firstTab) showNewTabPage(firstTab);
+})();
+</script>
+</body>
+</html>
